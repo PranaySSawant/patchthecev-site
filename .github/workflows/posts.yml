@@ -2,10 +2,9 @@ name: PatchTheCVE LinkedIn post emails (light, extra schedule so posts arrive ev
 
 on:
   schedule:
-    - cron: "35 3,8,13 * * *"   # 9:05 AM, 2:05 PM, 7:05 PM IST
-    - cron: "5 6,11,16 * * *"   # 11:35 AM, 4:35 PM, 9:35 PM IST  (6 posts a day, catch-up sends any that were missed)
-    - cron: "10 4,9,14 * * *"   # backups: 9:40 AM, 2:40 PM, 7:40 PM IST
-    - cron: "40 6,11,16 * * *"   # backups: 12:10 PM, 4:40 PM, 9:40 PM IST
+    - cron: "35 6,12 * * *"   # 12:05 PM and 6:05 PM IST: the 2 daily posts (12:00, 18:00)
+    - cron: "5 7,13 * * *"   # backup half an hour later
+    - cron: "40 7,13 * * *"  # second backup
   workflow_dispatch:
     inputs:
       post_now:
