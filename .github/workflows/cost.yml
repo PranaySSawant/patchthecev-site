@@ -37,6 +37,7 @@ jobs:
           python cost_report.py > /tmp/out.txt 2>&1 || { tail -n 6 /tmp/out.txt | tr '\n' ' ' | sed 's/^/::error title=cost::/'; echo; exit 1; }
           tail -n 2 /tmp/out.txt | tr '\n' ' ' | sed 's/^/::notice title=cost::/'; echo
         env:
+          SOURCE_TOKEN: ${{ secrets.SOURCE_TOKEN }}
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
           MAIL_TO: pranaysawantss2003@gmail.com
