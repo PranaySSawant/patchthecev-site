@@ -65,6 +65,14 @@ jobs:
           python notify_email.py pagepost
           python notify_email.py weekly
           python linkedin_post.py   # publishes the same post to the LinkedIn profile (skips without a token or when nothing was due)
+      - name: Daily reach pack (pages to index, Reddit/HN drafts)
+        working-directory: src
+        continue-on-error: true
+        env:
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_TO: pranaysawantss2003@gmail.com
+        run: python reach_email.py
       - name: Save posted.json back to the data branch if it changed
         working-directory: src
         env:
