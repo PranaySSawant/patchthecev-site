@@ -319,6 +319,12 @@ jobs:
           aws configure set default.s3.max_concurrent_requests 100
           aws configure set default.s3.max_queue_size 20000
           python s3_deploy.py dist
+      - name: Tell Bing and other IndexNow engines about new pages (free, not fatal)
+        if: (matrix.stage == 'core' || steps.collect.outputs.changed == '1') && steps.s3.outcome == 'success'
+        continue-on-error: true
+        env:
+          S3_BUCKET: patchthecve-site-080369785465
+        run: python indexnow.py
       - name: Save the page and software caches (only after a good upload)
         if: (matrix.stage == 'core' || steps.collect.outputs.changed == '1') && steps.s3.outcome == 'success'
         continue-on-error: true
