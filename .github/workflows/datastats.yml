@@ -1,0 +1,46 @@
+name: Data stats (read-only, prints the oldest and newest CVE and the counts)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: PranaySSawant/patchwatch
+          token: ${{ secrets.SOURCE_TOKEN }}
+          path: src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::080369785465:role/patchthecve-deploy
+          aws-region: ap-south-1
+      - name: Pull data.json and print the stats
+        working-directory: src
+        env:
+          STATE_BUCKET: patchthecve-state-080369785465
+        run: |
+          pip install boto3 -q
+          python state.py pull
+          python - <<'PY'
+          import json
+          d = json.load(open("data.json"))
+          it = d["items"]
+          def day(r): return (r.get("pub") or r.get("added") or "")[:10]
+          rows = sorted((r for r in it if day(r)), key=day)
+          thin = sum(1 for i in it if not i.get("vendors") and not i["kev"] and all(p["fixed"] is None and p["safe"] is None for p in i["products"]))
+          print(f"::notice title=Counts::{len(it)} CVEs in total, {sum(1 for i in it if i['kev'])} exploited (KEV), {thin} thin, {len(it) - thin} with fix or distro data")
+          print(f"::notice title=Oldest::{rows[0]['id']} published {day(rows[0])}")
+          print(f"::notice title=Newest::{rows[-1]['id']} published {day(rows[-1])}")
+          print(f"::notice title=Newest added::{max(it, key=lambda r: r.get('added') or '')['id']} added {max(r.get('added') or '' for r in it)[:19]}")
+          print(f"::notice title=Updated::data.json updated {d.get('updated')}")
+          PY
