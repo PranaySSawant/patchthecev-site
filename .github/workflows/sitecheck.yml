@@ -24,3 +24,10 @@ jobs:
           show /product/zz-no-such-product.html missing-product
           show /cve/CVE-2024-3094.html known-cve
           show /index.html home
+          curl -s -H "Accept-Encoding: gzip" --compressed https://patchthecve.com/cve/s/100.json -o /tmp/s.json
+          ID=$(python3 -c "import json;d=json.load(open('/tmp/s.json'));print(sorted(d)[0])")
+          K=$(python3 -c "import json;d=json.load(open('/tmp/s.json'));print(len(d[sorted(d)[0]]))")
+          echo "::notice title=shard content::first CVE in shard 100 is $ID and its stored page is $K characters"
+          show /cve/$ID.html old-cve-via-lookup
+          P=$(curl -s --compressed https://patchthecve.com/ls/100.json | python3 -c "import json,sys;d=json.load(sys.stdin);print(sorted(d)[0])")
+          show /$P.html old-list-via-lookup
