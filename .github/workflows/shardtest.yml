@@ -1,0 +1,94 @@
+name: Shard test (builds a copy with SHARDS=1 and checks it; NO deploy, NO AWS changes)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - name: Free disk space
+        working-directory: .
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost 2>/dev/null || true
+      - uses: actions/checkout@v4
+        with:
+          repository: PranaySSawant/patchwatch
+          token: ${{ secrets.SOURCE_TOKEN }}
+          path: src
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: datab
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt boto3 -q
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::080369785465:role/patchthecve-deploy
+          aws-region: ap-south-1
+      - name: Get the data (read only)
+        env:
+          STATE_BUCKET: patchthecve-state-080369785465
+        run: |
+          for f in sources.json blog.json posted.json advisories.json; do cp ../datab/$f . 2>/dev/null || true; done
+          python state.py pull
+          ls -la data.json
+      - name: Build with SHARDS=1 (full, not incremental)
+        env:
+          SHARDS: "1"
+          INCREMENTAL: "0"
+        run: |
+          S=$(date +%s); python build_site.py 2>&1 | tail -15; echo "::notice title=Build time::$(( $(date +%s) - S )) seconds"
+      - name: Check the result
+        run: |
+          python - <<'PY'
+          import os, glob, gzip, json
+          cve = glob.glob("dist/cve/CVE-*.html")
+          sh = glob.glob("dist/cve/s/*.json")
+          raw = [os.path.getsize(f) for f in sh]
+          gz = [len(gzip.compress(open(f, "rb").read(), 6)) for f in sh]
+          total = sum(len(fs) for _, _, fs in os.walk("dist"))
+          n = sum(len(json.load(open(f))) for f in sh)
+          print(f"::notice title=Pages::{len(cve)} CVE pages stay real; {total} files in the whole site (was about 530,000)")
+          print(f"::notice title=Shards::{len(sh)} shard files hold {n} CVEs; raw max {max(raw)//1024} KB avg {sum(raw)//len(raw)//1024} KB; gzip max {max(gz)//1024} KB avg {sum(gz)//len(gz)//1024} KB; total gzip {sum(gz)//1048576} MB")
+          print(f"::notice title=Lookup page::{'dist/cve/lookup.html exists' if os.path.exists('dist/cve/lookup.html') else 'MISSING'}")
+          PY
+      - name: Test the lookup script on 300 random CVEs (hash, fetch, page shown)
+        run: |
+          cat > /tmp/t.js <<'JS'
+          const fs = require("fs"), vm = require("vm");
+          const code = fs.readFileSync("lookup.js", "utf8");
+          const files = fs.readdirSync("dist/cve/s");
+          const ids = [];
+          for (const f of files.sort(() => Math.random() - 0.5).slice(0, 300)) {
+            const d = JSON.parse(fs.readFileSync("dist/cve/s/" + f, "utf8")); const k = Object.keys(d); ids.push(k[Math.floor(Math.random() * k.length)]);
+          }
+          function run(path) {
+            return new Promise(res => {
+              let box = { innerHTML: "" }, out = null;
+              const ctx = { location: { pathname: path }, document: { getElementById: () => box, open() {}, write(h) { out = h; }, close() {} },
+                fetch: u => { const p = "dist" + u; return fs.existsSync(p) ? Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(fs.readFileSync(p, "utf8"))) }) : Promise.resolve({ ok: false }); }, Math };
+              vm.runInNewContext(code, ctx); setTimeout(() => res({ out, box }), 200);
+            });
+          }
+          (async () => {
+            let ok = 0, bad = [];
+            for (const id of ids) {
+              const r = await run("/cve/" + id + ".html"); const d = JSON.parse(fs.readFileSync("dist/cve/s/" + require("child_process").execSync("true").length + "", "utf8").length ? "{}" : "{}");
+              if (r.out && r.out.includes(id) && r.out.includes("<h1")) ok++; else bad.push(id);
+            }
+            const miss = await run("/cve/CVE-1999-99999999.html"); const other = await run("/something/else.html");
+            console.log(`::notice title=Lookup test::${ok}/${ids.length} CVEs shown correctly; missing id -> ${/not found/.test(miss.box.innerHTML)}; non-CVE path -> ${/not found/.test(other.box.innerHTML)}${bad.length ? "; FAILED: " + bad.slice(0, 5).join(",") : ""}`);
+            console.log(`::notice title=Sample page::${ids[0]} html length ${(await run("/cve/" + ids[0] + ".html")).out.length}`);
+          })();
+          JS
+          node /tmp/t.js
