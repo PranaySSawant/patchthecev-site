@@ -1,4 +1,4 @@
-name: Site check (read-only: fetches a few live URLs and prints what they return)
+name: "Site check (read-only, fetches a few live URLs and prints what they return)"
 
 on:
   workflow_dispatch:
