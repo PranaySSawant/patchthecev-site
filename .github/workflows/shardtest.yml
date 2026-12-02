@@ -83,7 +83,7 @@ jobs:
           (async () => {
             let ok = 0, bad = [];
             for (const id of ids) {
-              const r = await run("/cve/" + id + ".html"); const d = JSON.parse(fs.readFileSync("dist/cve/s/" + require("child_process").execSync("true").length + "", "utf8").length ? "{}" : "{}");
+              const r = await run("/cve/" + id + ".html");
               if (r.out && r.out.includes(id) && r.out.includes("<h1")) ok++; else bad.push(id);
             }
             const miss = await run("/cve/CVE-1999-99999999.html"); const other = await run("/something/else.html");
