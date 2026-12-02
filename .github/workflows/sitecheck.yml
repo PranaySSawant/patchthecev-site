@@ -31,3 +31,4 @@ jobs:
           show /cve/$ID.html old-cve-via-lookup
           P=$(curl -s --compressed https://patchthecve.com/ls/100.json | python3 -c "import json,sys;d=json.load(sys.stdin);print(sorted(d)[0])")
           show /$P.html old-list-via-lookup
+          for S in sitemap.xml latest-sitemap.xml robots.txt; do curl -s --compressed https://patchthecve.com/$S -o /tmp/x; echo "::notice title=file $S::$(head -c 120 /tmp/x | tr -d '\n') ... urls: $(grep -o '<loc>' /tmp/x | wc -l) sitemaps: $(grep -o '<sitemap>' /tmp/x | wc -l)"; done
