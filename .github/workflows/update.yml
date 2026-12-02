@@ -12,6 +12,10 @@ on:
         description: "manual (default), fast, backfill or full-timer (used by the AWS timer)"
         type: string
         default: manual
+      hold_delete:
+        description: "Upload everything but do not delete old files yet (used once when switching to the on-demand pages)"
+        type: boolean
+        default: false
       confirm_big_upload:
         description: "Approve a very large upload (cost guard paused it: more than 20,000 existing pages would be rewritten)"
         type: boolean
@@ -181,6 +185,7 @@ jobs:
         if: matrix.stage == 'core' || steps.collect.outputs.changed == '1'
         env:
           INCREMENTAL: ${{ steps.aws.outcome == 'success' && '1' || '0' }}
+          SHARDS: "1"   # only the best CVEs and list pages are real pages; all others are shard files shown by /lookup.html
         run: python build_site.py
 
       - name: SEO check (titles, descriptions, links, sitemap; warn only)
@@ -311,6 +316,7 @@ jobs:
           STATE_BUCKET: patchthecve-state-080369785465
           CLOUDFRONT_DISTRIBUTION_ID: E15T8DM1R8I96A   # changed CSS/JS/images are invalidated so visitors never see an old copy
           CONFIRM_BIG_UPLOAD: ${{ inputs.confirm_big_upload && '1' || '' }}
+          HOLD_DELETE: ${{ inputs.hold_delete && '1' || '' }}
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
           MAIL_TO: pranaysawantss2003@gmail.com
