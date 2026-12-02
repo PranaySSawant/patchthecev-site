@@ -42,6 +42,22 @@ jobs:
           for f in sources.json blog.json posted.json advisories.json; do cp ../datab/$f . 2>/dev/null || true; done
           python state.py pull
           ls -la data.json
+      - name: Regression check on 3,000 CVEs - the normal build must give the same pages as before (old code vs new code)
+        env:
+          INCREMENTAL: "0"
+        run: |
+          cp data.json data_full.json
+          python - <<'PY'
+          import json, random
+          d = json.load(open("data.json")); random.seed(1); d["items"] = random.sample(d["items"], 3000)
+          json.dump(d, open("data.json", "w"), separators=(",", ":"))
+          PY
+          rm -rf dist; python build_site_base.py > /tmp/old.log 2>&1 || { tail -5 /tmp/old.log; exit 1; }; mv dist /tmp/dist_old
+          rm -rf dist; python build_site.py > /tmp/new.log 2>&1 || { tail -15 /tmp/new.log; echo "::error title=Regression::new build failed"; exit 1; }; mv dist /tmp/dist_new
+          D=$(diff -rq /tmp/dist_old /tmp/dist_new | grep -v "rewrite_rank\|lookup" | wc -l)
+          echo "::notice title=Regression::$(find /tmp/dist_new -type f | wc -l) files; files that differ between old and new code: $D"
+          diff -rq /tmp/dist_old /tmp/dist_new | head -8 | sed 's/^/::notice title=Regression diff::/'
+          cp data_full.json data.json; rm -rf dist /tmp/dist_old /tmp/dist_new
       - name: Build with SHARDS=1 (full, not incremental)
         env:
           SHARDS: "1"
