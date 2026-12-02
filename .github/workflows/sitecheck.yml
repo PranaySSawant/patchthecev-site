@@ -1,0 +1,26 @@
+name: Site check (read-only: fetches a few live URLs and prints what they return)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch
+        run: |
+          show() { # url, label
+            H=$(curl -s -o /tmp/b -D - -H "Accept-Encoding: gzip" "https://patchthecve.com$1" | tr -d '\r'); C=$(echo "$H" | head -1); E=$(echo "$H" | grep -i '^content-encoding' | head -1); S=$(wc -c < /tmp/b)
+            echo "::notice title=$2::$1 -> $C | ${E:-no encoding} | $S bytes | first: $(head -c 90 /tmp/b | tr -d '\n' | tr -cd '[:print:]')"
+          }
+          show /lookup.html lookup
+          show /cve/s/100.json shard-cve
+          show /ls/100.json shard-list
+          show /cve/CVE-2099-99999.html missing-cve
+          show /product/zz-no-such-product.html missing-product
+          show /cve/CVE-2024-3094.html known-cve
+          show /index.html home
