@@ -51,44 +51,51 @@ jobs:
       - name: Check the result
         run: |
           python - <<'PY'
-          import os, glob, gzip, json
-          cve = glob.glob("dist/cve/CVE-*.html")
-          sh = glob.glob("dist/cve/s/*.json")
+          import os, glob, gzip, json, collections
+          sh = glob.glob("dist/cve/s/*.json") + glob.glob("dist/ls/*.json")
           raw = [os.path.getsize(f) for f in sh]
           gz = [len(gzip.compress(open(f, "rb").read(), 6)) for f in sh]
-          total = sum(len(fs) for _, _, fs in os.walk("dist"))
+          by = collections.Counter()
+          for r_, _, fs in os.walk("dist"):
+              for f in fs:
+                  rel = os.path.relpath(os.path.join(r_, f), "dist")
+                  by[rel.split("/")[0] if "/" in rel else "(root files)"] += 1
+          total = sum(by.values())
+          real_cve = len(glob.glob("dist/cve/CVE-*.html"))
           n = sum(len(json.load(open(f))) for f in sh)
-          print(f"::notice title=Pages::{len(cve)} CVE pages stay real; {total} files in the whole site (was about 530,000)")
-          print(f"::notice title=Shards::{len(sh)} shard files hold {n} CVEs; raw max {max(raw)//1024} KB avg {sum(raw)//len(raw)//1024} KB; gzip max {max(gz)//1024} KB avg {sum(gz)//len(gz)//1024} KB; total gzip {sum(gz)//1048576} MB")
-          print(f"::notice title=Lookup page::{'dist/cve/lookup.html exists' if os.path.exists('dist/cve/lookup.html') else 'MISSING'}")
+          print(f"::notice title=Total files::{total} files in the whole site (was about 530,000); {real_cve} CVE pages stay real")
+          print("::notice title=Files by folder::" + ", ".join(f"{k}: {v}" for k, v in by.most_common(14)))
+          print(f"::notice title=Shards::{len(sh)} shard files hold {n} pages; raw avg {sum(raw)//len(raw)//1024} KB max {max(raw)//1024} KB; gzip avg {sum(gz)//len(gz)//1024} KB max {max(gz)//1024} KB; total gzip {sum(gz)//1048576} MB")
+          print(f"::notice title=Lookup page::{'dist/lookup.html exists' if os.path.exists('dist/lookup.html') else 'MISSING'}")
           PY
-      - name: Test the lookup script on 300 random CVEs (hash, fetch, page shown)
+      - name: Test the lookup script on 300 CVEs and 300 list pages
         run: |
           cat > /tmp/t.js <<'JS'
           const fs = require("fs"), vm = require("vm");
           const code = fs.readFileSync("lookup.js", "utf8");
-          const files = fs.readdirSync("dist/cve/s");
-          const ids = [];
-          for (const f of files.sort(() => Math.random() - 0.5).slice(0, 300)) {
-            const d = JSON.parse(fs.readFileSync("dist/cve/s/" + f, "utf8")); const k = Object.keys(d); ids.push(k[Math.floor(Math.random() * k.length)]);
+          function sample(dir, n, mk) {
+            const out = [];
+            for (const f of fs.readdirSync(dir).sort(() => Math.random() - 0.5).slice(0, n)) {
+              const d = JSON.parse(fs.readFileSync(dir + "/" + f, "utf8")); const k = Object.keys(d); out.push(k[Math.floor(Math.random() * k.length)]);
+            }
+            return out;
           }
+          const cves = sample("dist/cve/s", 300), lists = sample("dist/ls", 300);
           function run(path) {
             return new Promise(res => {
               let box = { innerHTML: "" }, out = null;
               const ctx = { location: { pathname: path }, document: { getElementById: () => box, open() {}, write(h) { out = h; }, close() {} },
                 fetch: u => { const p = "dist" + u; return fs.existsSync(p) ? Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(fs.readFileSync(p, "utf8"))) }) : Promise.resolve({ ok: false }); }, Math };
-              vm.runInNewContext(code, ctx); setTimeout(() => res({ out, box }), 200);
+              vm.runInNewContext(code, ctx); setTimeout(() => res({ out, box }), 150);
             });
           }
           (async () => {
-            let ok = 0, bad = [];
-            for (const id of ids) {
-              const r = await run("/cve/" + id + ".html");
-              if (r.out && r.out.includes(id) && r.out.includes("<h1")) ok++; else bad.push(id);
-            }
-            const miss = await run("/cve/CVE-1999-99999999.html"); const other = await run("/something/else.html");
-            console.log(`::notice title=Lookup test::${ok}/${ids.length} CVEs shown correctly; missing id -> ${/not found/.test(miss.box.innerHTML)}; non-CVE path -> ${/not found/.test(other.box.innerHTML)}${bad.length ? "; FAILED: " + bad.slice(0, 5).join(",") : ""}`);
-            console.log(`::notice title=Sample page::${ids[0]} html length ${(await run("/cve/" + ids[0] + ".html")).out.length}`);
+            let okC = 0, okL = 0, bad = [];
+            for (const id of cves) { const r = await run("/cve/" + id + ".html"); if (r.out && r.out.includes(id) && r.out.includes("<h1")) okC++; else bad.push(id); }
+            for (const k of lists) { const r = await run("/" + k + ".html"); if (r.out && r.out.includes("<h1")) okL++; else bad.push(k); }
+            const miss = await run("/cve/CVE-1999-99999999.html"), other = await run("/something/else.html"), missL = await run("/product/zz-not-there.html");
+            console.log(`::notice title=Lookup test::CVEs ${okC}/${cves.length}, list pages ${okL}/${lists.length}; missing CVE -> ${/not found/.test(miss.box.innerHTML)}; missing list page -> ${/not found/.test(missL.box.innerHTML)}; other path -> ${/not found/.test(other.box.innerHTML)}${bad.length ? "; FAILED: " + bad.slice(0, 5).join(",") : ""}`);
+            console.log(`::notice title=Sample sizes::CVE page ${(await run("/cve/" + cves[0] + ".html")).out.length} chars, list page ${(await run("/" + lists[0] + ".html")).out.length} chars`);
           })();
           JS
           node /tmp/t.js
