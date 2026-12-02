@@ -28,4 +28,6 @@ jobs:
           show /cve/$ID.html old-cve-via-lookup
           P=$(curl -s --compressed https://patchthecve.com/ls/100.json | python3 -c "import json,sys;d=json.load(sys.stdin);print(sorted(d)[0])")
           show /$P.html old-list-via-lookup
+      - name: Sitemaps
+        run: |
           for S in sitemap.xml latest-sitemap.xml robots.txt; do curl -s --compressed "https://patchthecve.com/$S" -o /tmp/x; N=$(grep -o "<loc>" /tmp/x | wc -l); M=$(grep -o "<sitemap>" /tmp/x | wc -l); echo "::notice title=sm-${S%%.*}::urls=$N sitemaps=$M size=$(wc -c < /tmp/x)"; done
